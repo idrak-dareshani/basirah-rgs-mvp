@@ -1,13 +1,16 @@
-import { createClient } from '@supabase/supabase-js';
+import { createClient } from '@neon/neon-js';
 
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
-const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
+// Neon Data API (PostgREST-compatible). The export keeps its old name so the
+// rest of the app's `supabase.from(...)` queries work unchanged.
+const neonUrl = import.meta.env.VITE_NEON_URL;
 
-if (!supabaseUrl || !supabaseAnonKey) {
-  throw new Error('Missing Supabase environment variables. Please connect to Supabase first.');
+if (!neonUrl) {
+  throw new Error('Missing VITE_NEON_URL environment variable');
 }
 
-export const supabase = createClient(supabaseUrl, supabaseAnonKey);
+// allowAnonymous: no sign-in in this demo; the SDK fetches a short-lived
+// anonymous token and the database grants that role access.
+export const supabase = createClient(neonUrl, { auth: { allowAnonymous: true } });
 
 // Database types based on our schema
 export interface Database {
