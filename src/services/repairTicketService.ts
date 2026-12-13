@@ -1,32 +1,40 @@
 import { supabase } from '../lib/supabase';
 import { RepairTicket, RepairStatus } from '../types';
 
-// Helper function to upload images to Supabase Storage
-const uploadImages = async (files: File[], ticketId: string): Promise<string[]> => {
-  const uploadPromises = files.map(async (file, index) => {
-    const fileExt = file.name.split('.').pop();
-    const fileName = `${ticketId}-${Date.now()}-${index}.${fileExt}`;
-    const filePath = `${ticketId}/${fileName}`;
+// Images are stored inline on the ticket row (rgs_repair_tickets.images) as
+// downscaled JPEG data URLs. This replaced Supabase Storage when the app moved
+// to Neon; fine for a demo, but move to object storage for real volumes.
+const MAX_IMAGE_SIDE = 1024;
+const JPEG_QUALITY = 0.7;
 
-    const { data, error } = await supabase.storage
-      .from('repair-ticket-images')
-      .upload(filePath, file);
-
-    if (error) {
-      console.error('Error uploading image:', error);
-      throw error;
-    }
-
-    // Get the public URL for the uploaded image
-    const { data: { publicUrl } } = supabase.storage
-      .from('repair-ticket-images')
-      .getPublicUrl(filePath);
-
-    return publicUrl;
+const fileToCompressedDataUrl = (file: File): Promise<string> =>
+  new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(reader.error);
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error(`Could not read image ${file.name}`));
+      img.onload = () => {
+        const scale = Math.min(1, MAX_IMAGE_SIDE / Math.max(img.width, img.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          reject(new Error('Canvas not supported'));
+          return;
+        }
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL('image/jpeg', JPEG_QUALITY));
+      };
+      img.src = reader.result as string;
+    };
+    reader.readAsDataURL(file);
   });
 
-  return Promise.all(uploadPromises);
-};
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+const uploadImages = async (files: File[], _ticketId: string): Promise<string[]> =>
+  Promise.all(files.map(fileToCompressedDataUrl));
 
 export const repairTicketService = {
   async getAll(): Promise<RepairTicket[]> {
